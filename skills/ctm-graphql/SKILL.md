@@ -56,7 +56,8 @@ Check identity with `ctm --machine auth check`. Use Manage access on the identit
 requires an explicit account role and any additional Access Profiles assigned on the Machine Identities page; never resolve it by falling
 back to a human credential. Machine credentials cannot administer machines
 or invoke CTM's internal troubleshooting workflow. API keys are sent directly
-as GraphQL bearer credentials, with no token exchange. Run GraphQL documents
+as GraphQL bearer credentials, with no token exchange. Security lockdown blocks machine reads and writes
+with `MACHINE_NOT_ALLOWED` for the affected account or agency. An agency lockdown includes its accounts. Run GraphQL documents
 with `ctm --machine exec`; `ctm --machine auth token` prints only a
 short-lived machine session token and never an API key. Typed commands select
 every field of a type, and CTM answers a machine with `MACHINE_NOT_ALLOWED` for
@@ -66,6 +67,8 @@ number smsEnabled smsSupported`) with its own document through `ctm --machine
 exec`, not with a typed `view` or `list` command.
 
 The human-login instructions below apply when machine mode was not requested.
+
+During security lockdown, Smart Dialer list, dashboard, start, and stop operations require recent browser MFA. If the CLI returns `MFA_REQUIRED`, complete verification and perform the action in the CTM web app.
 
 Two authenticated-schema operations are reserved for internally provisioned
 service identities: `createZendeskTroubleshoot` and
