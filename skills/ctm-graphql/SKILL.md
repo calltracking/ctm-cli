@@ -428,14 +428,16 @@ query CustomerActivity(
   $accountId: ID!
   $first: Int!
   $after: String
+  $where: ActivitySearchFilterInput
   $kinds: [ActivityKind!]
   $startAt: Instant
   $endAt: Instant
 ) {
   account(id: $accountId) {
-    activities(
+    activitySearch(
       first: $first
       after: $after
+      where: $where
       kinds: $kinds
       startAt: $startAt
       endAt: $endAt
@@ -477,6 +479,21 @@ query CustomerActivity(
       }
       pageInfo { hasNextPage endCursor }
     }
+  }
+}
+```
+
+Pass `where` to narrow the result. Conditions within a group must all match.
+With `anyOf`, at least one group must match as well. For example, the following
+filter selects inbound phone calls that were answered or received no answer.
+Include the account ID and page size when running the query.
+
+```json
+{
+  "kinds": ["PHONE_CALL"],
+  "where": {
+    "directions": ["INBOUND"],
+    "statuses": { "values": ["ANSWERED", "NO_ANSWER"] }
   }
 }
 ```
@@ -524,6 +541,29 @@ after correcting an input or starting another send attempt. `clientMutationId`
 remains per-attempt Relay correlation: it is echoed but excluded from the
 idempotency fingerprint. Always inspect the payload's `errors` even when the
 HTTP request itself succeeds. `activityId` is null when no Message was persisted.
+
+## Agent Activity configuration and reminders
+
+Use a human GraphQL session. Use the account commands to inspect the report
+configuration available to the signed-in viewer.
+
+```bash
+ctm account agent-reporting views list ACCOUNT_ID --first 10
+ctm account agent-reporting columns list ACCOUNT_ID --first 10
+ctm account agent-reporting occupancy-setting view ACCOUNT_ID
+ctm account outreach reminders list ACCOUNT_ID --first 10
+```
+
+Continue a reminder list with `--after`. Reminder listing requires Reminders
+Manage All and reports the stored scheduled time for active reminders.
+
+Creating a saved view or custom column requires `idempotencyKey`. Updates to
+saved views and custom columns keep omitted properties. Pass an
+empty JSON object or null to clear a layout or definition. Saved view filters
+accept GraphQL IDs for agents, teams, queues, and user groups. The saved
+filters return numeric strings for use in the report's selectors. Occupancy changes
+replace both status lists. Read the keys under `availableStatuses` before
+configuring the formula. The account owner can reset it to the defaults.
 
 ## Object IDs
 
