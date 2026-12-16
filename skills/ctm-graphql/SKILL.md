@@ -565,6 +565,51 @@ filters return numeric strings for use in the report's selectors. Occupancy chan
 replace both status lists. Read the keys under `availableStatuses` before
 configuring the formula. The account owner can reset it to the defaults.
 
+## Contacts and contact lists
+
+With a human login that can manage contacts in the account, supply the country
+code, phone number, and an `idempotencyKey` when creating a contact. Replace
+the example account ID, phone number, and key with the intended values.
+
+```bash
+echo '{"accountId":"1","phoneNumber":"+12025550101","name":"Avery Example","idempotencyKey":"create-contact-1"}' | ctm contact create
+```
+
+To add a contact to your personal list, call the `addContactListMember`
+GraphQL mutation with the list ID from `account.my.personalContactList`, an
+`idempotencyKey`, and one reference in `source`. `source.contactId` takes a
+contact ID from `account.contact` or `account.contacts` and requires
+account-wide contact access. `source.activityId` takes the ID of a call you can
+see, with permission to see the caller's phone number and profile.
+
+```graphql
+mutation AddPersonalContact($input: AddContactListMemberInput!) {
+  addContactListMember(input: $input) {
+    memberId
+    member { id currentContact { id phoneNumber } }
+    resultReused
+    errors { code message path }
+  }
+}
+```
+
+To import by phone number, batch remove 1–100 phone numbers, or clear all
+members, use `updateContactListMembers`. For an import, supply a `contact`
+object with the international number in `number`. Contact Lists must be
+available on the account. You need Access All Lists and Manage Members
+permissions, including for your personal list.
+
+```bash
+echo '{"accountId":"1","contactListId":"2","operation":"ADD","contact":{"number":"+12025550101"}}' | ctm contact list-members update
+```
+
+Check the returned `status` and `errors`. An import with status `UNCONFIRMED`
+may have saved changes to the contact. Check the saved contact and the list
+before trying again. To check with `containsPhoneNumber`, Contact Lists must be
+available and you need the Access All Lists permission. It reads from a replica,
+so allow time for the result to reflect the import. When CTM records an outcome,
+the same `idempotencyKey` and input replay it for 24 hours.
+
 ## Object IDs
 
 - `id` values in API responses are **opaque global ids**, unique across
