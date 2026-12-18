@@ -27,6 +27,7 @@ authentication required").
 | text, SMS, chat, web form                    | Activity kinds: [Sending and Receiving Text Messages](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/6473884046605)             | `account.textMessage`, `account.chatActivity`, `account.formSubmission`; form answers in `FormSubmission.fields`                                                                                                                                  |
 | end a live web chat from Live Conversations | [Live Conversations](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/44080643503757-Live-Conversations) | `endLiveConversation` queues a chat end for viewers with Live Conversations access and activity visibility. Use `account.liveConversationCall` to check the status after the job runs. |
 | transcript, summary, recording               | Call transcription: [Call Transcriptions](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/6184575122957)                         | `PhoneCall.transcription`, `PhoneCall.transcriptSegments`, `PhoneCall.summary`, `PhoneCall.recordingPlaybackUrl`                                                                                                                                  |
+| call settings, transcription key terms | Call Settings | `Account.flows.callSettings`, `callSetting`, `defaultCallSetting` → `keyterms` (post-call), `liveKeyterms` (live), `transcribeLive` |
 | tag, label, flag a call                      | Tags: [Using Tags to Organize Activities](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/7011136506381)                         | `addActivityTags`, `removeActivityTags`; `PhoneCall.tags` reads a call's current tags (null when the Hide Tags call log access hides them).                                                                                                       |
 | note, comment                                | Contact note: [Notes and Call Scoring in the Softphone](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/6217413465357)           | `addActivityNote`                                                                                                                                                                                                                                 |
 | disposition, outcome, rating, lead quality   | Score and reporting tag: [Call Scoring and Reporting Tags](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/6517651777293)        | `scoreActivity`                                                                                                                                                                                                                                   |
@@ -41,7 +42,7 @@ authentication required").
 | contact list, lead list                      | Contact list: [Contact Lists](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/6519438031885)                                     | Read lists with `account.contactLists` or `account.my.personalContactList`. On `account.contactList`, read `members` (with optional authorized `currentContact`) and `history`, filter the roster through `contacts`, or check a phone number with `containsPhoneNumber`. Use `createContactList` to create an empty list. To attach history during creation, pass the ID of a deleted list version from the same account as `restoreVersionId`. Use `updateContactList` to rename a list and `destroyContactList` to delete it. Add a contact or visible call to your personal list with `addContactListMember`, import/batch-remove/clear with `updateContactListMembers`, or remove one membership by ID with `removeContactListMember`. |
 | transfer, warm transfer, connect to a person | Live transfer: [Call Transfers](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/16713009122701)                                  | `requestLiveCallTransfer`                                                                                                                                                                                                                         |
 | hold, hang up                                | Hold and hang-up: [Putting a Call on Hold](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/6514663570189)                        | `setLiveCallerHold`, `hangUpLiveCaller`                                                                                                                                                                                                           |
-| tracking number, phone number, line          | Tracking number: [Tracking Numbers](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/24301103717901)                              | Search carrier offers with `account.numberInventory.search`, check an existing order with `account.numberInventory.purchase`, and find assigned numbers with `account.virtualPhoneNumbers`. Use the existing purchase workflow to place or cancel an order. |
+| tracking number, phone number, line          | Tracking number: [Tracking Numbers](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/24301103717901)                              | Use `account.numberInventory.search` to find a local voice number. The buyer must confirm the exact number, carrier, payer, costs and possible balance replenishment before `purchaseTrackingNumber`. Use the purchase screen for capped accounts or unavailable terms. Save the inputs and key before submission. The key protects CTM order submission only. A carrier request can still repeat after a timeout. For 24 hours, the same buyer and account can recover a recorded result with the original inputs and key. Never resubmit an uncertain order or try a new key to recover it. Check `account.numberInventory.purchase` and verify exact ownership in `account.virtualPhoneNumbers`. Investigate any unresolved or expired result. An order does not activate routing. See [Configure a first tracking number route](#configure-a-first-tracking-number-route) to send inbound calls to an existing destination. |
 | create, pause, resume, or retire tracking source | Tracking source settings and lifecycle: [Overview of Tracking Sources](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/6179656741389) | Read settings on `TrackingSource.configuration` via `account.trackingSource` or `account.trackingSources`; create with `createTrackingSource`, pause or resume assigned numbers with `pauseTrackingSource` or `resumeTrackingSource`, and retire with `destroyTrackingSource`. |
 | ad source, campaign, marketing channel       | Tracking source: [Overview of Tracking Sources](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/6179656741389)                   | `account.trackingSources`; on a call, `PhoneCall.sourceName` (tracking source) and `PhoneCall.attribution.campaign` (ad campaign)                                                                                                                 |
 | number swap, DNI, website number             | Target number: [Target Numbers](https://calltrackingmetrics.zendesk.com/hc/en-us/articles/6415815329805)                                   | `account.targetNumbers` (its `status` says whether the number swaps), `account.targetNumber`; per source, `account.targetNumberSources`. Create an unassigned website match with `createFlowsTargetNumber`. |
@@ -156,3 +157,74 @@ ctm price schedule create <<'JSON'
 }
 JSON
 ```
+
+### Configure a first tracking number route
+
+Use a signed-in human editor with write access. Check that the number is active, the route is `UNSET` and the destination belongs to this account. Ask the user to confirm the number and destination before directing live calls.
+
+```sh
+ctm exec --variables '{"account":"ACCOUNT_ID","number":"TRACKING_NUMBER_ID"}' <<'GRAPHQL'
+query InspectNumber($account: ID!, $number: ID!) {
+  account(id: $account) {
+    virtualPhoneNumber(id: $number) {
+      id
+      setup { revision route source activation nextAction }
+    }
+  }
+}
+GRAPHQL
+```
+
+Use the returned `setup.revision` as `expectedRevision`. Choose exactly one field in `destination`.
+
+| Field | Existing destination | Requirements |
+| --- | --- | --- |
+| `receivingNumberId` | Receiving phone | Use an ordinary, unscheduled phone. CTM also sets it as the fail-safe. |
+| `callQueueId` | Visible queue | The plan must support queue routing. The editor must have queue read access or manage this queue. |
+| `voiceMenuId` | Voice menu | The editor must have voice menu read access. |
+| `agentId` | Active human account member | The plan must support the softphone. The editor must have user read access. |
+| `voicemailId` | Shared mailbox | The plan must support shared voicemail. The editor must have voicemail read access. Supply a separate `input.failsafeReceivingNumberId` only for this option. |
+
+For example, to use a queue, replace the placeholders and choose a new idempotency key for this operation.
+
+```sh
+ctm exec --variables '{
+  "input": {
+    "accountId": "ACCOUNT_ID",
+    "idempotencyKey": "UNIQUE_KEY",
+    "trackingNumberId": "TRACKING_NUMBER_ID",
+    "expectedRevision": "SETUP_REVISION",
+    "destination": { "callQueueId": "CALL_QUEUE_ID" }
+  }
+}' <<'GRAPHQL'
+mutation SetFirstTrackingNumberRoute($input: SetTrackingNumberRouteInput!) {
+  setTrackingNumberRoute(input: $input) {
+    changed
+    resultReused
+    trackingNumber {
+      id
+      routeType
+      routeId
+      failsafeNumberId
+      receivingNumberCount
+      setup {
+        revision
+        route
+        source
+        activation
+        nextAction
+      }
+    }
+    errors {
+      code
+      path
+      message
+    }
+  }
+}
+GRAPHQL
+```
+
+Check both top-level and mutation errors. Retry an uncertain request with the same inputs and key. On `STALE_REVISION`, read setup again and check the current destination before acting. Use the tracking number editor to change an existing route.
+
+A phone returns `DIRECT` and supports `assignTrackingSource` with the new revision. Other destinations return `MANAGED`. Check `routeType` and `routeId` for the selected target. CTM queues carrier updates separately. An activation of `UNKNOWN` does not confirm delivery. Verify it with an authorized test call.
